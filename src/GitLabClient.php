@@ -80,7 +80,8 @@ final class GitLabClient
         // out both a blank env var — which would otherwise send anonymous
         // requests that a private project answers with a misleading 404 — and a
         // CR/LF that would inject a header.
-        if ($token !== null && preg_match('/^[\x21-\x7E]+$/', $token) !== 1) {
+        // `\z`, not `$`: PCRE's `$` also matches before a trailing newline.
+        if ($token !== null && preg_match('/^[\x21-\x7E]+\z/', $token) !== 1) {
             throw self::invalid('The GitLab token is blank or contains whitespace or control characters, which no GitLab token does. Nothing was sent.');
         }
 
@@ -288,9 +289,13 @@ final class GitLabClient
                     'http_errors' => false,
                 ]);
             } catch (GuzzleException $e) {
-                // Message only. The exception's request carries the credential header,
-                // so it is not chained where a logger could serialize it.
-                throw new GitException(GitErrorCode::Unknown, "GitLab request {$what} could not be completed: {$e->getMessage()}");
+                // Message only, scrubbed. The exception's request carries the
+                // credential header, so it is not chained where a logger could
+                // serialize it, and its message may quote that header.
+                $reason = $this->scrub($e->getMessage());
+                unset($e);
+
+                throw new GitException(GitErrorCode::Unknown, "GitLab request {$what} could not be completed: {$reason}");
             }
             $answered = $response->getStatusCode();
             if ($method !== 'GET' || $answered < 500 || $answered > 599 || $attempt >= self::GET_RETRIES) {
@@ -306,7 +311,7 @@ final class GitLabClient
         }
 
         if ($status >= 400) {
-            throw self::httpError($what, $response);
+            throw $this->httpError($what, $response);
         }
 
         $raw = (string) $response->getBody();
@@ -317,7 +322,7 @@ final class GitLabClient
         try {
             $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
-            $type = $response->getHeaderLine('Content-Type') ?: 'none';
+            $type = $this->scrub($response->getHeaderLine('Content-Type') ?: 'none');
 
             throw new GitException(GitErrorCode::Unknown, "GitLab answered {$what} with a {$status} that is not JSON (Content-Type: {$type}). Check that the base URL is the GitLab instance itself, not a sign-in page or a proxy in front of it.", $status);
         }
@@ -329,7 +334,19 @@ final class GitLabClient
         return [$response, $data];
     }
 
-    private static function httpError(string $what, ResponseInterface $response): GitException
+    /**
+     * Remove this client's exact token from text, whatever its shape. A server,
+     * or a proxy in front of it, can echo the credential header back. A token
+     * under 8 characters is left alone rather than mangle unrelated text.
+     */
+    private function scrub(string $text): string
+    {
+        $token = $this->token?->getValue();
+
+        return is_string($token) && strlen($token) >= 8 ? str_replace($token, '[REDACTED]', $text) : $text;
+    }
+
+    private function httpError(string $what, ResponseInterface $response): GitException
     {
         $status = $response->getStatusCode();
         $code = match ($status) {
@@ -342,7 +359,7 @@ final class GitLabClient
             default => GitErrorCode::Unknown,
         };
 
-        $message = "GitLab answered {$what} with {$status}: ".self::errorMessage($response);
+        $message = "GitLab answered {$what} with {$status}: ".$this->errorMessage($response);
 
         if ($status === 429) {
             $retry = self::retryAfter($response);
@@ -352,8 +369,8 @@ final class GitLabClient
         return new GitException($code, $message, $status);
     }
 
-    /** GitLab's error body, in the three shapes it uses. */
-    private static function errorMessage(ResponseInterface $response): string
+    /** GitLab's error body, in the three shapes it uses, with the token scrubbed BEFORE the cut. */
+    private function errorMessage(ResponseInterface $response): string
     {
         $fallback = $response->getReasonPhrase() ?: 'no reason given';
 
@@ -375,7 +392,7 @@ final class GitLabClient
         };
 
         // Bounded and single-line: this ends up in logs.
-        $message = (string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $message);
+        $message = (string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $this->scrub($message));
 
         return strlen($message) > 500 ? substr($message, 0, 500).'…' : $message;
     }

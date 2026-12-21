@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **The token no longer appears in exception messages.** An error built from
+  GitLab's response body, its `Content-Type`, or a network failure carried
+  whatever the server or a proxy in front of it echoed, so a server that echoed
+  the request's credential put it in the `GitException` message, and from there
+  into logs. fancy-git's own redaction catches `glpat-` tokens but not OAuth,
+  CI job or other token shapes. The client's exact token is now scrubbed
+  (`[REDACTED]`) from all of these, before the 500-character cut so no prefix
+  of it survives. Separately, a token with a trailing newline passed the
+  up-front check (PCRE's `$` matches before a final newline) and reached the
+  PSR-7 header check, whose exception quoted it; it is now refused with
+  `invalid_argument` like any other malformed token.
+
+  **What you must do:** upgrade. If your logs may hold such messages, rotate
+  the token. A token with a trailing newline is now an error rather than a
+  leak: trim it.
+
 ## [0.3.1] — 2026-11-19
 
 ### Fixed
