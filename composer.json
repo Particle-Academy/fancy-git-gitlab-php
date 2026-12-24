@@ -3,7 +3,7 @@
     "description":"GitLab.com and Self-Managed adapter for particle-academy/fancy-git.",
     "type":"library","license":"MIT",
     "repositories":[{"type":"vcs","url":"https://github.com/Particle-Academy/fancy-git-php"}],
-    "require":{"php":"^8.4","particle-academy/fancy-git":">=0.1.1 <2.0","guzzlehttp/guzzle":"^7.15.1"},
+    "require":{"php":"^8.4","particle-academy/fancy-git":">=0.1.1 <2.0","guzzlehttp/guzzle": "^7.19.1"},
     "autoload":{"psr-4":{"FancyGit\\GitLab\\":"src/"}},
     "autoload-dev":{"psr-4":{"FancyGit\\GitLab\\Tests\\":"tests/"}},
     "scripts":{"test":"pest"},
