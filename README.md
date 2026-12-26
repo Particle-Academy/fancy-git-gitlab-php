@@ -30,6 +30,8 @@ $gitlab = new GitLabProvider(new GitLabClient('https://gitlab.example.com', $tok
 - Failures are `FancyGit\Error\GitException` with a `GitErrorCode`
   (`auth`, `not_found`, `conflict`, `invalid_argument`, `rate_limited`, …); the
   HTTP status is the exception code, and a 429 message says when to retry.
+- `createReview` with `'draft' => true` opens the merge request as a draft by
+  prefixing its title with `Draft: `, which is where GitLab reads it.
 
 <!-- fancy-agents-note:start -->
 > **For agents.** This package is listed on the Fancy MCP catalog server at

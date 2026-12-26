@@ -10,6 +10,15 @@ use FancyGit\Provider\GitProvider;
 
 final class GitLabProvider implements GitProvider
 {
+    private const DEFAULT_PAGE_LENGTH = 30;
+
+    private const MIN_PAGE_LENGTH = 1;
+
+    private const MAX_PAGE_LENGTH = GitLabClient::MAX_PER_PAGE;
+
+    /** GitLab marks a merge request as a draft by its title, and only by its title. */
+    private const DRAFT_TITLE = '/^\s*(?:\[draft\]|\(draft\)|draft:)/i';
+
     public function __construct(private readonly GitLabClient $client) {}
 
     /**
@@ -62,8 +71,10 @@ final class GitLabProvider implements GitProvider
 
     public function listReviews(array $ref, array $query = []): array
     {
-        $state = match ($query['state'] ?? null) { 'merged' => 'merged', 'closed' => 'closed', default => 'opened' };
-        $params = ['state' => $state, 'per_page' => max(1, min(GitLabClient::MAX_PER_PAGE, (int) ($query['limit'] ?? 30)))];
+        // GitLab has no "draft" state to filter on; drafts are opened MRs. No state
+        // means no filter, which GitLab reads as `all`.
+        $state = match ($query['state'] ?? '') { '' => null, 'merged' => 'merged', 'closed' => 'closed', default => 'opened' };
+        $params = ($state === null ? [] : ['state' => $state]) + ['per_page' => self::pageLength($query['limit'] ?? null)];
         if (isset($query['cursor'])) {
             $params['page'] = self::cursor($query['cursor']);
         }
@@ -99,6 +110,12 @@ final class GitLabProvider implements GitProvider
             'target_branch' => self::required($input, 'targetBranch'),
             'title' => self::required($input, 'title'),
         ];
+        // The create endpoint has no `draft` attribute: GitLab decides draft status
+        // from the title alone, so without this the merge request opens ready to
+        // merge.
+        if (($input['draft'] ?? null) === true && preg_match(self::DRAFT_TITLE, $body['title']) !== 1) {
+            $body['title'] = 'Draft: '.$body['title'];
+        }
         if (($input['body'] ?? null) !== null) {
             $body['description'] = (string) $input['body'];
         }
@@ -150,6 +167,24 @@ final class GitLabProvider implements GitProvider
             is_string($ref['owner'] ?? null) ? $ref['owner'] : '',
             is_string($ref['name'] ?? null) ? $ref['name'] : '',
         );
+    }
+
+    /**
+     * The `per_page` for a list call, held to what GitLab serves.
+     * A whole number written as a string counts as a number, because a limit often
+     * comes from a query string; anything else that is not a number is the
+     * default.
+     */
+    private static function pageLength(mixed $limit): int
+    {
+        if (is_string($limit) && preg_match('/^-?[0-9]+\z/', $limit) === 1) {
+            $limit = (int) $limit;
+        }
+        if ((! is_int($limit) && ! is_float($limit)) || is_nan((float) $limit)) {
+            return self::DEFAULT_PAGE_LENGTH;
+        }
+
+        return (int) max(self::MIN_PAGE_LENGTH, min(self::MAX_PAGE_LENGTH, $limit));
     }
 
     private static function cursor(mixed $cursor): string

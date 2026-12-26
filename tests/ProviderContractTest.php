@@ -109,7 +109,7 @@ test('repository reads the project by its encoded path', function () {
     ], $repository);
 });
 
-test('list reviews defaults to open merge requests', function () {
+test('list reviews defaults to merge requests in every state', function () {
     $gitlab = new FakeGitLab([FakeGitLab::json([
         self::mergeRequest(),
         self::mergeRequest(['id' => 9002, 'iid' => 8, 'draft' => true]),
@@ -121,7 +121,7 @@ test('list reviews defaults to open merge requests', function () {
 
     self::assertSame('GET', $gitlab->request()->getMethod());
     self::assertSame(self::PROJECT.'/merge_requests', $gitlab->request()->getUri()->getPath());
-    self::assertSame(['state' => 'opened', 'per_page' => '30'], $gitlab->query());
+    self::assertSame(['per_page' => '30'], $gitlab->query());
 
     self::assertSame([
         'id' => '9001',
@@ -163,7 +163,7 @@ test('list reviews pages with a cursor and reports the next one', function () {
 
     $page = $gitlab->provider()->listReviews(self::REF, ['cursor' => '2']);
 
-    self::assertSame(['state' => 'opened', 'per_page' => '30', 'page' => '2'], $gitlab->query());
+    self::assertSame(['per_page' => '30', 'page' => '2'], $gitlab->query());
     self::assertSame('3', $page['nextCursor']);
     self::assertSame(61, $page['total']);
 });

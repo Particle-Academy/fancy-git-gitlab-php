@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING: `listReviews` with no `state` returns reviews in every state.** It
+  returned only the open ones, while the contract and the GitHub adapter mean "all"
+  by leaving it out. `open` and `draft` still return the open ones.
+
+  **What you must do:** pass `['state' => 'open']` to keep the old list.
+
+### Fixed
+
+- **`createReview` opens a draft when `draft` is true.** It ignored `draft`, so
+  the merge request opened ready to merge. GitLab reads draft status from the title
+  alone, so the title gets a `Draft: ` prefix unless it already has `Draft:`,
+  `[Draft]` or `(Draft)`, as in the Node adapter.
+
+  **What you must do:** nothing. If you add the prefix yourself, it is not added
+  twice.
+- **`limit` is the default when it is not a number.** Text was read as
+  its leading number, or as 1. It is now 30, as
+  in every fancy-git adapter. A number is still held to 1 to 100.
+
+  **What you must do:** nothing, unless you pass text as a limit.
+
 ## [0.3.4] - 2026-12-24
 
 ### Security

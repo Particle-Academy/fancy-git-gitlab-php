@@ -42,6 +42,8 @@ $providers = (new ProviderRegistry)->register($gitlab);
 - Failures are `FancyGit\Error\GitException` with a `GitErrorCode` (`auth`,
   `not_found`, `conflict`, `invalid_argument`, `rate_limited`, ...); the HTTP
   status is the exception code.
+- `listReviews` with no `state` lists every state; `open` and `draft` list the open
+  ones. `limit` is held to 1 to 100 (default 30).
 
 ## Traps
 
@@ -51,3 +53,5 @@ $providers = (new ProviderRegistry)->register($gitlab);
   allowed. If end users can supply it, check the host against your own allowlist
   first.
 - Without a token, requests are anonymous.
+- `createReview` with `'draft' => true` marks the merge request as a draft by
+  prefixing its title with `Draft: `.
