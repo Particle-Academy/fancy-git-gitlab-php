@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **An API path ending in a newline is refused.** `GitLabClient::get()`, `post()` and
+  `getAll()` refuse a path that is not made of plain segments, but one trailing
+  newline passed the check. It could not reach another host: the path is always
+  appended after `/api/v4/`. The Node and Python adapters already refused it.
+
+  **What you must do:** nothing.
+
 ### Changed
 
 - **BREAKING: `listReviews` with no `state` returns reviews in every state.** It

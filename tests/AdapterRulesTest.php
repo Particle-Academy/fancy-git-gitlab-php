@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use FancyGit\Error\GitErrorCode;
+use FancyGit\Error\GitException;
+use FancyGit\GitLab\GitLabClient;
 use FancyGit\GitLab\Tests\Support\FakeGitLab;
 
 /*
@@ -56,3 +59,24 @@ test('a limit that is not a number is the default', function (mixed $limit) {
 test('a limit is held to what GitLab accepts', function (mixed $limit, string $perPage) {
     expect(ruleListQuery(['limit' => $limit])['per_page'])->toBe($perPage);
 })->with([[INF, '100'], [500, '100'], [0, '1'], [-5, '1'], ['20', '20'], [7.9, '7']]);
+
+test('a path cannot escape the api root', function (string $path) {
+    foreach (['get', 'getAll', 'post'] as $method) {
+        $gitlab = new FakeGitLab([FakeGitLab::json([])]);
+        $client = new GitLabClient(token: FakeGitLab::TOKEN, http: $gitlab->guzzle());
+        $e = null;
+        try {
+            $client->{$method}($path, []);
+        } catch (GitException $e) {
+        }
+
+        expect($e)->toBeInstanceOf(GitException::class)
+            ->and($e->errorCode)->toBe(GitErrorCode::InvalidArgument)
+            ->and($e->getMessage())->not->toContain('evil')
+            ->and($gitlab->count())->toBe(0);
+    }
+})->with([
+    '../x', 'projects/../../x', 'projects/%2e%2e/x', 'projects/..%2F..%2Fx', 'x?y=1', 'x#y', '/x', '//evil.example/x', 'x//y', '',
+    'a trailing newline' => ["projects/1\n"], 'dots and a newline' => ["projects/..\n"],
+    '@evil.example/x', 'https://evil.example/x', 'x\\y', 'x y',
+]);

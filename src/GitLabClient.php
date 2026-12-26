@@ -535,7 +535,8 @@ final class GitLabClient
     {
         $segment = '(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})+';
 
-        return preg_match('#^'.$segment.'(?:/'.$segment.')*$#', $path) === 1
+        // `\z`, not `$`: PCRE's `$` also matches before a trailing newline.
+        return preg_match('#^'.$segment.'(?:/'.$segment.')*\z#', $path) === 1
             && ! self::hasDotSegment(rawurldecode($path));
     }
 
